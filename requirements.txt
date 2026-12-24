@@ -1,0 +1,7 @@
+pymupdf
+pytesseract
+pillow
+cryptography
+python-docx
+keyring
+pyperclip

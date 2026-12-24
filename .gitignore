@@ -1,0 +1,15 @@
+# Données : ne JAMAIS les mettre dans le dépôt
+table_correspondance.*
+*.enc
+anonymises/
+Pseudonymisés/
+*_anonymise.*
+*_depseudonymise.*
+config.json
+*.log
+# Exemples régénérés par tests/generer_exemples.py
+tests/exemples/
+# Python
+__pycache__/
+venv/
+.venv/
