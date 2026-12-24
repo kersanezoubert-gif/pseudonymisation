@@ -27,6 +27,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -182,6 +183,38 @@ def dossier_retour(f: Path, cfg: dict) -> Path:
 # Modes
 # ---------------------------------------------------------------------------
 
+RE_LIGNE_TABLEAU = re.compile(r"^\s+([A-Z][A-Z_]*_\d{3})\s")
+
+
+def empreinte(texte: str) -> str:
+    import hashlib
+    return hashlib.sha256(texte.strip().encode("utf-8")).hexdigest()[:8]
+
+
+def sans_valeurs(texte: str) -> str:
+    """Garde seulement des lignes sûres de la sortie de pseudonymiser.py : ni vraies valeurs,
+    ni noms de fichiers ou de dossiers (ils contiennent souvent le nom d'une personne)."""
+    gardees = []
+    for ligne in texte.splitlines():
+        m = RE_LIGNE_TABLEAU.match(ligne)
+        nette = ligne.strip()
+        if m:  # « PERSONNE_001   Abdallah OUSSENI…   x3 » -> seulement l'étiquette
+            gardees.append("  " + m.group(1))
+        elif "encore lisible dans" in ligne:  # « ⚠ … encore lisible dans … : PERSONNE_001 (valeur) »
+            gardees.append(ligne.split(":", 1)[0])
+        elif nette.startswith("=="):  # nom du fichier source -> empreinte
+            gardees.append(f"== document #{empreinte(nette[2:])}")
+        elif nette.startswith("->"):  # chemin de sortie -> seulement l'extension
+            gardees.append(f"  -> fichier créé ({Path(nette[2:].strip()).suffix})")
+        elif nette.startswith("✗"):  # le message peut citer un nom de fichier
+            gardees.append("  ✗ erreur sur ce document (détail affiché à l'écran)")
+        elif nette.startswith(("✓", "⚠")):
+            gardees.append(ligne)
+        elif nette.startswith("Table de correspondance"):
+            gardees.append("Table de correspondance enregistrée")
+    return "\n".join(gardees) + "\n"
+
+
 def aller(chemins: list[str]):
     cfg = charger_config()
     date = dt.date.today().strftime(cfg["dossier_par_date"]) if cfg["dossier_par_date"] else ""
@@ -201,14 +234,16 @@ def aller(chemins: list[str]):
 
     cfg["table"].parent.mkdir(parents=True, exist_ok=True)
     cfg["racine_sortie"].mkdir(parents=True, exist_ok=True)
-    journal = cfg["racine_sortie"] / "journal.log"
+    journal = DOSSIER_APP / "journal.log"  # jamais dans racine_sortie : ce dossier est destiné à l'IA
+    DOSSIER_APP.mkdir(parents=True, exist_ok=True)
     fuites, erreurs, ok = [], [], 0
     notifier("Pseudonymisation", f"{len(fichiers)} fichier(s) en cours…")
 
     with open(journal, "a", encoding="utf-8") as log:
         for cible, lot in groupes.items():
             r = lancer(["anonymiser", *map(str, lot), "--sortie", str(cible), *args_communs], env)
-            log.write(f"\n### {dt.datetime.now():%Y-%m-%d %H:%M} -> {cible}\n{r.stdout}{r.stderr}")
+            log.write(f"\n### {dt.datetime.now():%Y-%m-%d %H:%M}\n{sans_valeurs(r.stdout)}"
+                      + ("  (messages techniques non journalisés)\n" if r.stderr.strip() else ""))
             courant = ""
             for ligne in r.stdout.splitlines():
                 if ligne.startswith("== "):

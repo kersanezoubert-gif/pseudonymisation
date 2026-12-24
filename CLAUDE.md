@@ -20,14 +20,15 @@ Lis ce fichier en entier avant de toucher au code. Il résume une longue convers
 | Fichier | Rôle |
 |---|---|
 | `pseudonymiser.py` | Cœur. CLI : `anonymiser`, `depseudonymiser` (alias `restaurer`), `reidentifier`, `lister`. |
-| `lanceur.py` | Point d'entrée du clic droit (Mac et Windows) et de la commande `pseudo` (`--cli`). Lit `~/Pseudonymisation/config.json`, le mot de passe dans le trousseau (`keyring`, service `pseudonymisation`, compte `table` ; repli Mac `security -s pseudonymisation`). |
+| `lanceur.py` | Point d'entrée du clic droit (Mac et Windows) et de la commande `pseudo` (`--cli`). Journal filtré (`sans_valeurs`) dans `~/Pseudonymisation/journal.log`. Lit `~/Pseudonymisation/config.json`, le mot de passe dans le trousseau (`keyring`, service `pseudonymisation`, compte `table` ; repli Mac `security -s pseudonymisation`). |
 | `installation.py` | Étapes communes aux installeurs : `config`, `mot-de-passe`, `test`. |
 | `installer_mac.sh` | Homebrew, Tesseract + `tesseract-lang`, venv, 2 Actions rapides Finder (fichiers `.workflow` générés en plist), fonction `pseudo` dans `~/.zprofile`. |
 | `installer_windows.ps1` + `Installer-Windows.bat` | winget (Python 3.12, UB-Mannheim.TesseractOCR), `fra.traineddata` (tessdata_fast) dans `%USERPROFILE%\Pseudonymisation\tessdata`, venv, raccourcis « Envoyer vers », raccourci Bureau presse-papiers, `pseudo.cmd` dans le PATH utilisateur. Le `.ps1` **doit rester en UTF-8 avec BOM** (sinon PowerShell 5 casse les accents). |
 | `tests/generer_exemples.py`, `tests/test_regression.py` | Exemples 100 % fictifs + tests d'aller-retour. **À lancer après chaque modification.** |
 
 Installation sur une machine : tout est copié dans `~/Pseudonymisation/` (venv, scripts, config,
-table chiffrée `table_correspondance.json`, `tessdata` sous Windows, journaux `erreurs.log`).
+table chiffrée `table_correspondance.json`, `tessdata` sous Windows, journaux `journal.log` et `erreurs.log`).
+Rien d'autre que les fichiers `_anonymise.*` ne doit être écrit dans `racine_sortie`.
 
 ## Fonctionnement
 
@@ -84,6 +85,16 @@ Comportements connus et assumés :
   Windows**. Première installation en cours sur un PC de l'utilisateur. Points à surveiller : winget
   absent, Tesseract installé ailleurs que `C:\Program Files\Tesseract-OCR`, antivirus sur `pythonw`,
   Windows 11 qui cache « Envoyer vers » derrière « Afficher plus d'options ».
+- **Correctif de sécurité (24/12/2026)** : `lanceur.py` écrivait `journal.log` dans `racine_sortie`
+  (le dossier destiné à l'IA) avec la sortie complète de `pseudonymiser.py`, donc avec les vraies
+  valeurs (noms, NIR, adresses…). Le journal est maintenant dans `~/Pseudonymisation/journal.log`
+  et passe par `sans_valeurs()` : étiquettes seulement, noms de fichiers et chemins remplacés par
+  une empreinte ou l'extension, stderr non journalisé (les erreurs restent dans l'alerte à l'écran
+  et `erreurs.log`). Test ajouté
+  (`test_lanceur_journal`). **Sur chaque machine déjà installée, dont le Mac de l'utilisateur** :
+  relancer l'installeur, puis supprimer l'ancien `journal.log` du dossier pseudonymisé
+  (`~/Documents/Pseudonymisés/journal.log` par défaut, ou `racine_sortie` de `config.json`), et
+  vérifier qu'aucune copie n'a déjà été envoyée à une IA avec les documents.
 - `tests/test_regression.py` passe intégralement (Linux, Tesseract 5.3, Python 3.12). Le code reste
   compatible **Python 3.9** (Python système du Mac de l'utilisateur) : vérifier avec
   `ast.parse(src, feature_version=(3, 9))`.

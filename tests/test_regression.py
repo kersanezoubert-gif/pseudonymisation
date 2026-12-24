@@ -28,6 +28,37 @@ def lancer(*args, cwd):
     return r
 
 
+def test_lanceur_journal(ex: Path):
+    """Le clic droit ne doit laisser aucune donnée réelle dans le dossier destiné à l'IA."""
+    import shutil
+    with tempfile.TemporaryDirectory() as maison:
+        maison = Path(maison)
+        (maison / "Documents" / "Clients" / "X").mkdir(parents=True)
+        shutil.copy(ex / "promesse.docx", maison / "Documents" / "Clients" / "X" / "promesse.docx")
+        (maison / "Pseudonymisation").mkdir()
+        (maison / "Pseudonymisation" / "config.json").write_text(json.dumps({
+            "racine_source": str(maison / "Documents"),
+            "racine_sortie": str(maison / "Documents" / "Pseudonymisés"),
+            "table": str(maison / "Pseudonymisation" / "table_correspondance.json"),
+            "ouvrir_dossier_a_la_fin": False,
+        }), encoding="utf-8")
+        env = dict(os.environ, HOME=str(maison), USERPROFILE=str(maison), PSEUDO_MDP="test",
+                   PYTHONIOENCODING="utf-8")
+        subprocess.run([sys.executable, str(RACINE / "lanceur.py"), str(maison / "Documents" / "Clients")],
+                       env=env, capture_output=True, encoding="utf-8")
+        sortie = maison / "Documents" / "Pseudonymisés"
+        fichiers = sorted(f.name for f in sortie.rglob("*") if f.is_file()) if sortie.exists() else []
+        verifier(fichiers == ["promesse_anonymise.docx", "promesse_anonymise.txt"],
+                 f"clic droit : le dossier pseudonymisé ne contient que le .docx et le .txt ({fichiers})")
+        journal = maison / "Pseudonymisation" / "journal.log"
+        texte = journal.read_text(encoding="utf-8") if journal.exists() else ""
+        verifier("PERSONNE_001" in texte, "clic droit : journal.log (dossier de l'outil) contient PERSONNE_001")
+        verifier("OUSSENI" not in texte and "Majicavo" not in texte,
+                 "clic droit : journal.log ne contient ni OUSSENI ni Majicavo")
+        verifier("promesse" not in texte and "Clients" not in texte,
+                 "clic droit : journal.log ne contient ni nom de fichier ni nom de dossier")
+
+
 def main():
     subprocess.run([sys.executable, str(RACINE / "tests" / "generer_exemples.py")], check=True)
     ex = RACINE / "tests" / "exemples"
@@ -69,6 +100,8 @@ def main():
             return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         diff = ImageChops.difference(page(ex / "fiche_paie_scan.pdf"), page(tmp / "retour" / "fiche_paie_scan_depseudonymise.pdf"))
         verifier(max(max(b) for b in diff.getextrema()) < 60, "PDF : l'aller-retour redonne l'image d'origine")
+
+    test_lanceur_journal(ex)
 
     print(f"\n{'TOUS LES TESTS PASSENT' if not ECHECS else f'{len(ECHECS)} ÉCHEC(S)'}")
     sys.exit(1 if ECHECS else 0)
